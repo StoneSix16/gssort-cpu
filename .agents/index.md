@@ -1,5 +1,9 @@
 # Project context index
 
+## Scene camera and culling guide
+
+- [Calibrated cameras and cafe culling](docs/cafe-camera-culling.md): native camera inputs, reproducible depth-culling examples, tracked high-PSNR figures and max-pooling analysis.
+
 ## Current depth processing
 
 - [Depth-dependent scale specification](specs/depth-dependent-scale.md): shared

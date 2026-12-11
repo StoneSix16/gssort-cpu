@@ -29,12 +29,12 @@ $env:CUDA_HOME = 'C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v12.8'
 $env:PATH = "$env:CUDA_HOME\bin;$env:PATH"
 ```
 
-使用项目根目录中的 PLY 和轨迹 JSON：
+使用 models/flamingo/ 中的 PLY 和轨迹 JSON：
 
 ```powershell
 python -m websocket_viewer.server `
-  --ply baseline.ply `
-  --trajectory baseline.json
+  --ply models/flamingo/point_cloud.ply `
+  --trajectory models/flamingo/trajectory.json
 ```
 
 启动后，在浏览器打开：
@@ -50,6 +50,69 @@ http://127.0.0.1:8766/
 - 默认分辨率：`360x797`（`--resolution 720`，保持原始长宽比）
 - 默认设备：`cuda`
 - 默认垂直视场角：`60` 度
+
+### 切换 PLY 模型
+
+模型与相机数据统一放在项目根目录的 `models/` 下，每个场景使用独立目录：
+
+```text
+models/
+  flamingo/
+    point_cloud.ply
+    trajectory.json
+  cafe/
+    point_cloud.ply
+    cameras.json
+```
+
+- `flamingo`（火烈鸟）：原根目录的 `baseline.ply` 和 `baseline.json`
+  分别迁移为 `point_cloud.ply` 和 `trajectory.json`，文件内容不变。
+- `cafe`（咖啡厅）：从当前 Windows 设备的
+  `D:\StoneSix\DataSets\ToSSZ_@_-1\point_cloud\iteration_60973\point_cloud.ply`
+  和 `D:\StoneSix\DataSets\ToSSZ_@_-1\cameras.json` 复制，
+  DataSets 中的原始文件保留。
+
+模型路径由每次启动时的 `--ply` 指定；相对路径以命令执行时的工作目录为准。
+例如，在项目根目录启动火烈鸟场景：
+
+```powershell
+$ply = 'models/flamingo/point_cloud.ply'
+$trajectory = 'models/flamingo/trajectory.json'
+python -m websocket_viewer.server --ply $ply --trajectory $trajectory
+```
+
+`websocket_viewer.metrics`、`websocket_viewer.gaussian_depth_metrics`、
+`websocket_viewer.compare_culling` 和 `gaussian_sorter` 也支持
+`--ply` / `--trajectory`，可复用上述变量。批量实验应为不同模型指定不同的
+`--output`，避免覆盖结果；`gaussian_sorter` 未指定输出时会写到 PLY 旁的
+`<PLY path>.sort`。
+
+更换模型后需重启 viewer。PLY 与轨迹应成对选择，火烈鸟的轨迹不保证能正确观察咖啡厅。
+咖啡厅的 `models/cafe/cameras.json` 使用位置数组和 3×3 旋转矩阵，
+viewer 现已支持直接加载，并自动匹配模型绕世界 X 轴旋转 180° 后的坐标系：
+
+```powershell
+python -m websocket_viewer.server `
+  --ply models/cafe/point_cloud.ply `
+  --trajectory models/cafe/cameras.json `
+  --resolution 720
+```
+
+对于含相机内参的文件，viewer 的 `--resolution 720` / `1080` 表示输出高度，
+宽度按原图比例计算；`0` 使用原始尺寸。咖啡厅对应 1280×720、1920×1080、3840×2160。
+默认使用每个相机的 `fx`、`fy`，随输出尺寸缩放，垂直 FOV 约 64.977°。
+`--fov-y-deg` 或手动调整 FOV 滑块会覆盖原始视场角；缩放仍保留 fx/fy 比例。
+未提供 `cx` / `cy` 时假设主点在图像中心；不处理镜头畸变。
+原火烈鸟四元数轨迹沿用既有分辨率和默认 FOV 50°。
+viewer 和 `gaussian_depth_metrics` 默认使用相机内参；后者仍需明确设置输出尺寸，
+例如 `--width 1072 --height 603`，以保持 cafe 的 16:9 比例。其显式 `--fov-y-deg`
+会覆盖原始视场角。`websocket_viewer.metrics` 仍使用手动 FOV，
+`gaussian_sorter` 仍使用其独立轨迹加载器。
+
+历史实验记录中的 `baseline.ply` / `baseline.json` 指火烈鸟场景迁移前的文件名。
+重跑历史命令时请替换为 `models/flamingo/point_cloud.ply` /
+`models/flamingo/trajectory.json`。模型与相机 JSON 沿用现有忽略规则，不纳入 Git；
+共享代码不会自动携带这些本地资源。
 
 ## 3. Web UI 操作
 
@@ -95,8 +158,8 @@ WebSocket viewer 的交互式渲染：
 
 ```powershell
 python -m websocket_viewer.metrics `
-  --ply baseline.ply `
-  --trajectory baseline.json `
+  --ply models/flamingo/point_cloud.ply `
+  --trajectory models/flamingo/trajectory.json `
   --resolution 720 `
   --frames 0
 ```
@@ -105,8 +168,8 @@ python -m websocket_viewer.metrics `
 
 ```powershell
 python -m websocket_viewer.metrics `
-  --ply baseline.ply `
-  --trajectory baseline.json `
+  --ply models/flamingo/point_cloud.ply `
+  --trajectory models/flamingo/trajectory.json `
   --resolution 1080 `
   --frames 0,3,10-20:2 `
   --output metrics.json
@@ -119,7 +182,7 @@ python -m websocket_viewer.metrics `
 
 ```powershell
 python -m websocket_viewer.metrics `
-  --ply baseline.ply --trajectory baseline.json `
+  --ply models/flamingo/point_cloud.ply --trajectory models/flamingo/trajectory.json `
   --resolution 720 --frames 0 `
   --depth-mode scale --depth-values 1.0 1.1 1.5 2.0 2.5 3.0 `
   --output metrics-depth-scales.json
@@ -143,8 +206,8 @@ Fragment 使用 Gaussian-2x2 pair 口径，任一有效 pixel 满足条件即计
 
 ```powershell
 conda run -n gs python -m websocket_viewer.compare_culling `
-  --ply baseline.ply `
-  --trajectory baseline.json `
+  --ply models/flamingo/point_cloud.ply `
+  --trajectory models/flamingo/trajectory.json `
   --max-points 20000 `
   --frame 0 `
   --width 320 `
@@ -162,8 +225,8 @@ conda run -n gs python -m websocket_viewer.compare_culling `
 
 ```powershell
 python -m websocket_viewer.server `
-  --ply baseline.ply `
-  --trajectory baseline.json `
+  --ply models/flamingo/point_cloud.ply `
+  --trajectory models/flamingo/trajectory.json `
   --max-points 20000
 ```
 
@@ -197,7 +260,7 @@ PLY 需要是标准 3DGS 格式，至少包含：
 
 可选的 `f_rest_*` 属性会被作为球谐系数加载。
 
-轨迹 JSON 应为对象数组，每个对象包含：
+原四元数轨迹 JSON 为对象数组，每个对象包含：
 
 ```json
 {
@@ -207,6 +270,10 @@ PLY 需要是标准 3DGS 格式，至少包含：
 ```
 
 当前实现将轨迹中的位姿解释为 camera-to-world 矩阵，并在渲染前求逆得到 gsplat 所需的 world-to-camera 矩阵。
+
+viewer 也接受标准 3DGS `cameras.json` 对象数组：`position` 为长度 3 的数组，
+`rotation` 为 3×3 camera-to-world 旋转矩阵，并包含正数 `fx`、`fy` 和正整数
+`width`、`height`。可选 `cx`、`cy` 指定主点。加载时会检查数值有限性和旋转矩阵正交性。
 
 ## 8. 常见问题
 
@@ -221,7 +288,7 @@ PLY 需要是标准 3DGS 格式，至少包含：
 
 ```powershell
 python -m websocket_viewer.gaussian_depth_metrics `
-  --ply baseline.ply --trajectory baseline.json `
+  --ply models/flamingo/point_cloud.ply --trajectory models/flamingo/trajectory.json `
   --frames 0-56:4 --resolution 720 --fov-y-deg 50 `
   --depth-mode scale --depth-values 1 1.1 1.5 2 2.5 3 `
   --output results/gaussian-center-depth/sweep-720.json
@@ -234,22 +301,25 @@ python -m websocket_viewer.gaussian_depth_metrics `
 放大四倍的绝对 RGB 差异。JSON 包含逐帧计数、以投影有效点数/全场景点数为分母的剔除率、
 全图浮点 RGB MAE/MSE/PSNR，以及深度获取、筛选、子集选择加渲染的分段耗时。
 零 MSE 对应无限 PSNR，JSON 中以 `null` 表示。耗时是单次诊断观测，不构成净加速结论。
-原始实验产物保存在 Git 忽略的 `results/gaussian-center-depth/`，结论入口见 `.Codex/index.md`。
+原始实验产物保存在 Git 忽略的 `results/gaussian-center-depth/`，结论入口见 `.agents/index.md`。
 
 ## 10. 按深度变化的 scale
 
 viewer 的 `Depth adjustment` 可选择 `Linear depth scale`，近端 scale 默认 1.1，
 远端默认 3。Original 有效 ED 的最小值、最大值用于当前视角内归一化：
-`t = (ED - min) / (max - min)`，`scale = 1.1 + 1.9 * t`，阈值为 `ED * scale`。
+`t = (ED - min) / (max - min)`，`scale = 1.1 + 1.9 * t`，阈值为 `min(ED * scale, max)`。
+linear/custom 的变换结果均按当前图原有效 ED 最大值做上限 clamp；不改变 f(t) 本身。
+因此远端实际使用的倍率可能低于函数返回的 scale，最远处可降为 1。固定 scale/offset 保持原有行为。
 深度使用相机空间 Z；无效 ED/低 alpha 不参与归一化，阈值无效时保留原有贡献。
 有效深度全部相同时使用近端 scale；归一化范围可能随视角变化。
+同深度图也会应用上限 clamp；默认近端 scale 大于 1 时，最终阈值等于原深度。
 同一阈值图用于 Pass B 和整点剔除；调整近远端参数时复用当前视角的 Original。
 
 整点剔除的独立线性运行示例：
 
 ```powershell
 python -B -m websocket_viewer.gaussian_depth_metrics `
-  --ply baseline.ply --trajectory baseline.json --frames 0 --resolution 1080 `
+  --ply models/flamingo/point_cloud.ply --trajectory models/flamingo/trajectory.json --frames 0 --resolution 1080 `
   --depth-mode linear --scale-near 1.1 --scale-far 3 --image-frames 0 `
   --output results/gaussian-center-depth/frame-000-linear-1080.json
 ```
@@ -283,3 +353,38 @@ threshold = build_depth_threshold_map(
 `cull_gaussians_by_depth` 和 `rasterize_comparison` 可用相同的 custom 参数，
 也可传 `depth_threshold_map=threshold` 共用已计算结果；预计算图须已包含原始 alpha 有效性掩码。
 CUDA 比较扩展现在直接读取阈值图，首次使用会自动重编译，仍需要 CUDA/MSVC/Ninja 环境。
+
+## 11. 按高斯中心 Z 归一化的整点剔除
+
+`gaussian_linear` 为每个高斯计算独立 scale。归一化范围是当前视角投影有效、
+有限正值的高斯中心 Z 的最小值和最大值，默认 scale 从 1.1 增至 3。
+该高斯的阈值为 `min(Original_ED(center) * scale(center_Z), Z_max)`。
+它不同于像素 ED 归一化的 `linear`：结果是逐高斯阈值，不是共享的像素阈值图。
+
+```powershell
+python -B -m websocket_viewer.gaussian_depth_metrics `
+  --ply models/flamingo/point_cloud.ply --trajectory models/flamingo/trajectory.json --frames 0 --resolution 1080 `
+  --depth-mode gaussian_linear --scale-near 1.1 --scale-far 3 --image-frames 0 `
+  --output results/gaussian-center-depth/frame-000-gaussian-linear-1080.json
+```
+
+JSON 记录 `normalization_depth_range`、`threshold_depth_range`、
+`uncapped_culled_gaussians` 和 `clamp_additional_culled_gaussians`。
+该模式只接入独立整点剔除实验；viewer 和片段 CLI 的像素 linear 模式保持原有定义。
+
+固定近端后，可用 `--scale-far-values` 对多个远端做共享 Original 的参数扫描：
+
+```powershell
+python -B -m websocket_viewer.gaussian_depth_metrics `
+  --ply models/flamingo/point_cloud.ply --trajectory models/flamingo/trajectory.json --frames all --resolution 1080 `
+  --depth-mode gaussian_linear --scale-near 1.1 `
+  --scale-far-values 3 2.95 2.9 2.85 2.8 2.75 2.5 2.25 2 `
+  --output results/gaussian-center-depth/upper-scale-sweep.json
+```
+
+该参数仅用于 `gaussian_linear`。逐配置 JSON 记录实际 `scale_far`，图像名包含远端参数以免覆盖。
+多视角实验条件、质量标准和结果见 `.agents/tasks/center-z-upper-scale-sweep.md`。
+
+给实验命令加 `--render-culled`，保存图像的第三个子图会改为被深度剔除高斯的独立渲染。
+仅选择投影有效且被深度规则移除的高斯，使用相同视角、RGB、标准 gsplat 合成与黑背景。
+原始视锥筛选已排除的点不在其中。默认第三图仍为放大四倍的绝对差异。

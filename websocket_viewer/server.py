@@ -2,7 +2,7 @@
 
 Usage from the project root::
 
-    python -m websocket_viewer.server --ply baseline.ply --trajectory baseline.json
+    python -m websocket_viewer.server --ply models/flamingo/point_cloud.ply --trajectory models/flamingo/trajectory.json
 
 The process keeps the Gaussian scene on the selected device, renders requested
 trajectory frames with gsplat v1.5.3, and sends a JSON metadata message followed
@@ -29,7 +29,7 @@ from PIL import Image
 from gsplat import rasterization
 from gsplat.cuda._wrapper import spherical_harmonics
 
-from .camera import CameraPose, load_trajectory, make_intrinsics
+from .camera import CameraPose, load_trajectory
 from .culling import cull_and_sort_gaussians
 from .scene import GaussianScene, load_gaussian_scene
 from .render_passes import rasterize_comparison
@@ -84,7 +84,7 @@ class ViewerRenderer:
         self,
         scene: GaussianScene,
         poses: list[CameraPose],
-        fov_y_deg: float,
+        fov_y_deg: float | None,
         default_width: int,
         default_height: int,
         max_width: int,
@@ -113,7 +113,8 @@ class ViewerRenderer:
             "sh_degree": self.scene.sh_degree,
             "default_width": self.default_width,
             "default_height": self.default_height,
-            "fov_y_deg": self.fov_y_deg,
+            "fov_y_deg": self.poses[0].fov_y_deg if self.fov_y_deg is None else self.fov_y_deg,
+            "camera_intrinsics": self.poses[0].intrinsic_matrix is not None,
             "modes": sorted(MODES),
             "passes": PASSES,
             "depth_mode": "offset",
@@ -127,7 +128,8 @@ class ViewerRenderer:
         width = int(request.get("width", self.default_width))
         height = int(request.get("height", self.default_height))
         mode = str(request.get("mode", "rgb"))
-        fov_y_deg = float(request.get("fov_y_deg", self.fov_y_deg))
+        requested_fov = request.get("fov_y_deg", self.fov_y_deg)
+        fov_override = None if requested_fov is None else float(requested_fov)
         request_id = request.get("request_id")
         depth_mode = str(request.get("depth_mode", "offset"))
         depth_value = float(request.get("depth_value", 0.0 if depth_mode == "offset" else 1.0))
@@ -136,6 +138,7 @@ class ViewerRenderer:
 
         if not 0 <= frame < len(self.poses):
             raise ValueError(f"frame must be between 0 and {len(self.poses) - 1}")
+        fov_y_deg = self.poses[frame].fov_y_deg if fov_override is None else fov_override
         if not 64 <= width <= self.max_width or not 64 <= height <= self.max_height:
             raise ValueError(
                 f"width and height must be between 64 and {self.max_width}/{self.max_height}"
@@ -160,7 +163,7 @@ class ViewerRenderer:
                     device=self.device
                 )[None]
                 intrinsics = torch.from_numpy(
-                    make_intrinsics(width, height, fov_y_deg)
+                    self.poses[frame].make_intrinsics(width, height, fov_override)
                 ).to(device=self.device)[None]
                 culling = cull_and_sort_gaussians(
                     self.scene, viewmat, intrinsics, width, height
@@ -303,6 +306,7 @@ class ViewerRenderer:
             "scale_near": scale_near,
             "scale_far": scale_far,
             "depth_normalization": "valid_ED_min_max_per_view" if depth_mode == "linear" else None,
+            "depth_clamp": "valid_original_max_per_view" if depth_mode == "linear" else None,
             "format": "png",
             "metrics": {
                 "total_gaussians": self.scene.count,
@@ -384,7 +388,8 @@ def _parse_args() -> argparse.Namespace:
     parser.add_argument("--device", default="cuda")
     parser.add_argument("--max-points", type=int, default=0)
     parser.add_argument("--resolution", choices=["720", "1080", "0"], default="720")
-    parser.add_argument("--fov-y-deg", type=float, default=50.0)
+    parser.add_argument("--fov-y-deg", type=float, default=None,
+                        help="Override camera FOV; defaults to stored intrinsics or 50 degrees")
     parser.add_argument("--max-width", type=int, default=4096)
     parser.add_argument("--max-height", type=int, default=4096)
     parser.add_argument("--http-host", default="127.0.0.1")
@@ -414,7 +419,11 @@ def main() -> None:
     )
     poses = load_trajectory(args.trajectory)
     width, height = 0, 0
-    if args.resolution == "720":
+    if poses[0].image_size is not None:
+        source_width, source_height = poses[0].image_size
+        height = source_height if args.resolution == "0" else int(args.resolution)
+        width = round(source_width * height / source_height)
+    elif args.resolution == "720":
         width, height = 360, 797
     elif args.resolution == "1080":
         width, height = 540, 1195

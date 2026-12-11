@@ -134,8 +134,8 @@ def compare(args: argparse.Namespace) -> None:
 
 def _parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--ply", default="baseline.ply")
-    parser.add_argument("--trajectory", default="baseline.json")
+    parser.add_argument("--ply", default="models/flamingo/point_cloud.ply")
+    parser.add_argument("--trajectory", default="models/flamingo/trajectory.json")
     parser.add_argument("--frame", type=int, default=0)
     parser.add_argument("--width", type=int, default=320)
     parser.add_argument("--height", type=int, default=240)

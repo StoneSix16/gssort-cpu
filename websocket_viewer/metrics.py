@@ -3,8 +3,8 @@
 Usage from the project root::
 
     python -m websocket_viewer.metrics \
-        --ply baseline.ply \
-        --trajectory baseline.json \
+        --ply models/flamingo/point_cloud.ply \
+        --trajectory models/flamingo/trajectory.json \
         --resolution 720 \
         --frames 0,3,10-20:2 \
         --depth-mode scale --depth-values 1.0 1.1 1.5 2.0 2.5 3.0
@@ -227,6 +227,7 @@ def collect_metrics(args: argparse.Namespace) -> dict[str, object]:
         "scale_near": args.scale_near,
         "scale_far": args.scale_far,
         "depth_normalization": "valid_ED_min_max_per_view" if args.depth_mode == "linear" else None,
+        "depth_clamp": "valid_original_max_per_view" if args.depth_mode == "linear" else None,
         "pixel_sampling": "centers_at_x_plus_0.5_y_plus_0.5",
         "would_stop_definition": "active_and_T_before_le_threshold",
         "frame_metrics": frame_metrics,

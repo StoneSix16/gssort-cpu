@@ -5,6 +5,7 @@ per-image valid-depth normalization and scales from 1.1 to 3. Use ``mode="custom
 with ``scale_function(t)`` to map normalized depth tensors to positive scales.
 Inputs are [...,H,W] or [I,H,W,1]; output preserves shape, dtype and device.
 Invalid original references become NaN; signed offset thresholds stay valid.
+Linear and custom thresholds are capped at each image's valid original ED max.
 """
 
 from __future__ import annotations
@@ -63,6 +64,7 @@ def build_depth_threshold_map(
     Constant-depth images use normalized zero. Images with no valid reference
     return all NaN. A custom function receives finite normalized values in [0,1]
     and must return a same-shape/device/dtype tensor with finite positive scales.
+    Adaptive thresholds are upper-clamped after scaling, without changing f(t).
     """
 
     if not depth_map.is_floating_point() or depth_map.ndim < 2:
@@ -104,4 +106,6 @@ def build_depth_threshold_map(
             if not bool((torch.isfinite(scales) & (scales > 0)).all()):
                 raise ValueError("custom scales must be finite and positive")
         threshold = depth_map * scales
+        upper_bound = maximum[..., None] if channelled else maximum
+        threshold = torch.minimum(threshold, upper_bound)
     return torch.where(valid, threshold, float("nan"))

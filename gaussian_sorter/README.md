@@ -13,12 +13,12 @@ From `D:\StoneSix\Projects\3dgs-profile`:
 
 ```powershell
 conda run -n gs python -m gaussian_sorter `
-  --ply baseline.ply `
-  --trajectory baseline.json `
+  --ply models/flamingo/point_cloud.ply `
+  --trajectory models/flamingo/trajectory.json `
   --backend cpu
 ```
 
-When `--output` is omitted, the exporter writes `baseline.ply.sort`.
+When `--output` is omitted, the exporter writes `models/flamingo/point_cloud.ply.sort`.
 
 `--backend auto` selects GPU when both CUDA and gsplat are available and falls
 back to CPU otherwise. Use `--backend gpu` to require the GPU path.
@@ -66,7 +66,7 @@ Select stored frame indices with individual values or inclusive ranges:
 
 ```powershell
 conda run -n gs python -m gaussian_sorter.edit_sort `
-  --input baseline.ply.sort `
+  --input models/flamingo/point_cloud.ply.sort `
   --frames 0,3,10-20:2 `
   --output baseline.selected.sort
 ```

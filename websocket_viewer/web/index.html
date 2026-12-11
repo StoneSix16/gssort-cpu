@@ -69,7 +69,7 @@
         </div>
         <p class="hint">Uses Original expected depth before display normalization. Invalid depth keeps all contributions.</p>
         <label for="fov">FOV Y <span id="fovValue">60</span>°</label>
-        <input id="fov" type="range" min="10" max="120" step="1" value="60" />
+        <input id="fov" type="range" min="10" max="120" step="any" value="60" />
         <div class="row">
           <div><label for="width">Width</label><input id="width" type="number" min="64" value="800" /></div>
           <div><label for="height">Height</label><input id="height" type="number" min="64" value="600" /></div>
@@ -94,6 +94,7 @@
       const frameValue = document.getElementById("frameValue");
       const mode = document.getElementById("mode");
       const fov = document.getElementById("fov");
+      let fovOverridden = false;
       const fovValue = document.getElementById("fovValue");
       const width = document.getElementById("width");
       const height = document.getElementById("height");
@@ -279,7 +280,7 @@
           frame: Number(frame.value),
           width: Number(width.value),
           height: Number(height.value),
-          fov_y_deg: Number(fov.value),
+          ...(fovOverridden ? { fov_y_deg: Number(fov.value) } : {}),
           mode: mode.value,
           depth_mode: depthMode.value,
           depth_value: Number(depthValue.value),
@@ -315,7 +316,10 @@
         updateNavigationButtons();
       });
       fov.addEventListener("input", () => { fovValue.textContent = fov.value; });
-      fov.addEventListener("change", requestRender);
+      fov.addEventListener("change", () => {
+        fovOverridden = true;
+        requestRender();
+      });
       document.getElementById("render").addEventListener("click", requestRender);
       resetOutput.addEventListener("click", () => { sortOutput.value = ""; });
       play.addEventListener("click", startPlaying);
